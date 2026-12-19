@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 与 CCNR-Data 同源的门禁：格式、编译、单测、打包、proto 同步。
+# Casdoor 直连版门禁：格式、编译、单测、打包。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,12 +15,6 @@ if [[ -z "${JAVA_HOME:-}" ]]; then
 fi
 if ! command -v java >/dev/null || ! java -version >/dev/null 2>&1; then
   echo "需要 JDK 17+（JAVA_HOME 指向 JDK，而不是 JRE）" >&2
-  exit 1
-fi
-
-SIBLING="$ROOT/../CCNR-Data/proto/control/v1/control.proto"
-if [[ -f "$SIBLING" ]] && ! cmp -s "$SIBLING" "$ROOT/src/main/proto/control/v1/control.proto"; then
-  echo "control.proto 与 CCNR-Data 不一致；先跑 scripts/sync-proto.sh 并审查差异" >&2
   exit 1
 fi
 

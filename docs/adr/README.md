@@ -4,7 +4,9 @@
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
-| [0001](0001-velocity-sidecar.md) | Velocity 侧车：同步准入 + 有界遥测 | 被 0002 取代 |
-| [0002](0002-device-code-login.md) | 登录改为 CCNR Pass 设备码 + limbo | 接受 |
+| [0001](0001-velocity-sidecar.md) | Velocity 侧车：同步准入 + 有界遥测 | 被 0003 取代 |
+| [0002](0002-device-code-login.md) | 登录改为 CCNR Pass 设备码 + limbo | 部分被 0003 取代（设备码形态保留） |
+| [0003](0003-casdoor-direct.md) | 移除 gRPC 中转，改 Casdoor 直连 + 属性放行 + UUID 投影 | 接受 |
+| [0004](0004-embedded-limboapi.md) | 内置 LimboAPI 作为入服前等待室 | 接受 |
 
 模板见 [template.md](template.md)。

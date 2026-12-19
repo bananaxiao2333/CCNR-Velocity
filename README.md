@@ -2,94 +2,101 @@
 
 [![CI](https://github.com/bananaxiao2333/CCNR-Velocity/actions/workflows/ci.yml/badge.svg)](https://github.com/bananaxiao2333/CCNR-Velocity/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![java](https://img.shields.io/badge/java-17-ED8B00?logo=openjdk&logoColor=white)](build.gradle.kts)
-[![velocity](https://img.shields.io/badge/Velocity-3.4-1f6feb)](build.gradle.kts)
+[![java](https://img.shields.io/badge/build-JDK%2021-ED8B00?logo=openjdk&logoColor=white)](build.gradle.kts)
+[![velocity](https://img.shields.io/badge/Velocity-4.3.x-1f6feb)](build.gradle.kts)
 
-Velocity 代理侧的 **CCNR Pass 设备码登录 + 会话遥测** 插件。
-Java 17 · Velocity 3.4 · gRPC `control.v1`。
+Velocity 代理侧的 **Casdoor 直连设备码登录 + UUID 投影** 插件。
+
+**单个插件 jar 即可运行**：内置 LimboAPI 1.2.0 虚拟等待室，玩家进服前先在代理进程内的 limbo 里完成
+CCNR Pass 浏览器授权，看到可点击的设备码提示，通过后无缝进入 lobby。
+运行时需要 **Velocity 4.3.x（协议 777）+ Java 25+**；构建仍用 JDK 21。
 
 ```
-玩家 ──► Velocity ──► limbo(auth) ──► CCNR Pass 浏览器授权
-                          │  BeginDeviceLogin / 轮询状态
-                          │  通过后：AuthorizePlayer + 送 lobby
-                          │  Session：开始 / 心跳 / 转服 / 结束
-                          └─ 有界队列异步上报，绝不阻塞游戏线程
+玩家 ──► Velocity ──► 内置 LimboAPI 虚拟等待室 ──► CCNR Pass 浏览器授权（设备码）
+                          │  可见的可点击提示 + ActionBar 轮询
+                          │  /api/device-auth + 轮询 /api/login/oauth/access_token
+                          │  /api/get-user 取用户属性（缓存 + 熔断）
+                          │  判定通过 → 改写 UUID/皮肤 → 离开 limbo → 进入 lobby
+                          └─ 平时全员可进；维护期且开管制才按 maintenance.values 过滤
 ```
 
 ## 行为
 
 | 时机 | 动作 |
 |---|---|
-| 连到 `auth` 服 | 调 `BeginDeviceLogin`，把验证地址 + `user_code` 发给玩家；轮询状态 |
-| Pass 授权通过 | 调 `AuthorizePlayer` 做封禁/角色检查，通过后送 `lobby` |
-| 连到 `lobby` 或其它游戏服 | 未经本连接验证则直接断开；验证过 → 会话开始/转服 |
-| 定时（默认 60s） | 对每个在线会话发 `SESSION_HEARTBEAT` |
-| `DisconnectEvent` | `SESSION_ENDED`，正常离开记 `quit` |
-| 控制面不可达 | 在线玩家不受影响；新登录按 `fail-open`（默认 `false` = 拒绝） |
+| 玩家登录代理 | LimboAPI 在登录阶段把玩家送进内置虚拟世界（旁观模式，无地形），不进入任何后端服 |
+| 玩家进入虚拟世界 | 发聊天可点击设备码提示 + ActionBar，启动轮询；提示此时客户端已处于完整 play 态，能正常渲染 |
+| 玩家在 Pass 授权通过 | 解析 device token 取身份，调 `/api/get-user` 取属性 |
+| 放行判定 | 平时只查禁用/邮箱（所有认证玩家可进）；维护期且开管制时才按 `maintenance.values` 过滤 |
+| UUID 改写 | 通过反射把玩家 GameProfile UUID 改成 Casdoor 用户 UUID（可关闭），原始身份留档进 profile |
+| 验证通过 | 改写身份后 `LimboPlayer.disconnect()` 离开虚拟世界，继续正常代理登录流程进入 `try` 里的 lobby |
+| 验证拒绝/过期 | 断开并给出原因 |
+| 维护联动 | 通过 Maintenance API 读内存状态；连接期临时加白名单，防止它抢先踢人，判定权归本插件 |
+| 没有 / 未联动 Maintenance | 一律按非维护处理，不拦截任何认证玩家 |
+| Casdoor 故障 | 已缓存用户继续用；冷用户按 `fail-open`（默认 `false` = 拒绝） |
 
 ## 构建与门禁
 
-需要 **JDK 17–25**（推荐 21，与 CI 一致；必须是 JDK，不能是 JRE）与网络；
-Gradle 由 wrapper 固定为 9.8.2。JVM 26 与 Spotless 的 google-java-format 1.24 不兼容，
-本地遇到 `spotlessJava` 报 JVM 版本时请切到 JDK 21。
+- **构建**：JDK 17–25（推荐 21）与网络；Gradle 由 wrapper 固定为 9.8.2。
+  JVM 26 与 Spotless 的 google-java-format 不兼容，请切到 JDK 21。
+- **运行**：Java 25+ 的 Velocity 4.3.x。LimboAPI 1.2.0 以 Java 25 编译并硬性要求协议 777，
+  Velocity 3.4 / 4.0 / 4.2（协议 774）或 4.4（协议 778+）不匹配，请勿混用。
 
 ```bash
 ./scripts/check.sh          # spotlessCheck + 编译 + 单测 + shadowJar
 ./gradlew build             # 等价入口；产物在 build/libs/
 ```
 
-门禁内容：
-
-1. `spotlessCheck`：google-java-format + SPDX 许可头；
-2. `compileJava`：`-Xlint:all -Werror`，警告即失败；
-3. `test`：JUnit 5，覆盖配置校验、缓存、准入兜底、会话状态、遥测队列；
-4. `shadowJar`：把 gRPC / protobuf 重定位后打进单个 jar；
-5. `scripts/sync-proto.sh` 的一致性检查（有同级 CCNR-Data 时）。
-
-插件自带上游契约副本 `src/main/proto/control/v1/control.proto`，因此可以独立构建。
-改契约的顺序永远是：**CCNR-Data 改 proto → 生成桩 → 本仓库 `scripts/sync-proto.sh` → 重新构建**。
-
 ## 安装
 
-1. 把 `build/libs/ccnr-control-velocity-0.1.0.jar` 放进 Velocity 的 `plugins/`。
-2. 启动一次，生成 `plugins/ccnr-control/config.properties`。
-3. 填 `endpoint` / `token`，并确认 `velocity.toml` 里有 `auth`（limbo）与 `lobby`（游戏服）。
-4. `try = ["auth"]`：所有登录先进 limbo，插件验证通过后再送 lobby。
+1. 把 `build/libs/ccnr-control-velocity-0.3.0.jar` 放进 Velocity 的 `plugins/`。
+2. **不要**再单独安装 LimboAPI 插件；本 jar 已内置 LimboAPI 1.2.0，重复安装会与内置实例冲突。
+   从 0.2.0 升级时请一并删除 `plugins/limboapi-*.jar`。
+3. 启动一次，生成 `plugins/ccnr-control/config.properties`（LimboAPI 配置在
+   `plugins/ccnr-control/limboapi/config.yml`）。
+4. 确认 `client-id` / `client-secret` 与 `pass.ccnr.top` 上的应用一致。
+5. `velocity.toml` 里配置 `lobby`，并设 `try = ["lobby"]`（验证通过后离开 limbo 才进入 lobby）。
 
 ## 配置
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `endpoint` | 必填 | CCNR-Data gRPC 地址，`host:port` |
-| `token` | 空 | `control.v1` Bearer token；服务端未开鉴权时留空 |
-| `fail-open` | `false` | 控制面故障时是否放行新登录；生产保持 `false` |
-| `timeout-millis` | `1000` | 普通 gRPC 超时，100–10000 |
-| `authorize-timeout-millis` | `3000` | 准入/发起登录超时（首次要取 Casdoor token），500–15000 |
-| `auth-server` | `auth` | limbo 服名，必须在 `velocity.toml` 的 `[servers]` 中 |
-| `lobby-server` | `lobby` | 验证通过后送往的游戏服名 |
-| `cache-ttl-seconds` | `60` | 本地准入缓存；服务端返回的 `cache_ttl_seconds` 优先 |
-| `heartbeat-seconds` | `60` | 心跳间隔，10–600 |
-| `queue-capacity` | `8192` | 遥测队列上限，满了丢新事件并告警 |
-| `proxy-id` | `velocity` | 代理实例标识，落 `proxy_sessions.proxy_id` |
-| `message.*` | 内置中文 | 玩家可见文案（登录提示、错误提示），可整段翻译 |
+| `casdoor-endpoint` | 必填 | Casdoor 根地址，如 `https://pass.ccnr.top` |
+| `client-id` / `client-secret` | 必填 | Casdoor 应用凭据 |
+| `organization` | `ccnr` | 用户所属组织（owner） |
+| `access-attribute` | `groups` | 放行判定的属性名；平时不按此过滤，仅维护管制时用 |
+| `access-values` | `ccnr/ccnr_dev` | 属性值命中之一即放行，逗号分隔，大小写敏感 |
+| `require-email-verified` | `true` | 是否要求邮箱已验证（平时也检查） |
+| `rewrite-uuid` | `true` | 是否把游戏内 UUID 改成 Casdoor UUID |
+| `login.show-command` | `false` | 是否展示"命令登录"备用提示 |
+| `maintenance.enabled` | `false` | 是否联动 Maintenance 插件（读内存状态 + 临时加白名单防抢先踢人） |
+| `maintenance.control` | `true` | 维护期是否真的按属性过滤（false=维护中也全放行） |
+| `maintenance.values` | 同 `access-values` | 维护期放行属性值 |
+| `fail-open` | `false` | Casdoor 故障且无缓存时是否放行 |
+| `timeout-millis` | `2000` | 普通查询超时，100–30000 |
+| `authorize-timeout-millis` | `5000` | 发起登录/取 token 超时，500–30000 |
+| `user-cache-ttl-seconds` | `60` | 用户资料缓存秒数，0–3600 |
+| `lobby-server` | `lobby` | 验证通过后进入的游戏服名（`auth-server` 仅为兼容旧配置保留） |
+| `message.*` | 内置中文 | 玩家可见文案，可整段翻译 |
 
-越界或半配置 **启动失败并写 ERROR 日志**，不会静默钳制。
+### 属性放在哪里都能读到
 
-`config.properties` 是**唯一的配置文件**：运行参数与玩家可见文案都在同一个文件里。
-`message.*` 删掉任意一行就回落到内置中文默认值，旧配置升级不会因为缺键启动失败；
-占位符 `{code}`（设备码）与 `{minutes}`（有效分钟数）保留原样，只翻译周围的字。
+`access-attribute` 的属性来源覆盖：
 
-## 目录
+1. device token 的 JWT claims（标量字段）；
+2. `/api/get-user` 的用户顶层字段（如给 `is_dev` 加了自定义字段）；
+3. `properties` 映射里的键值；
+4. `custom` / `custom2` … `custom10` / `tag` / `title`；
+5. `groups` / `roles`（按元素匹配）。
 
-```
-src/main/java/com/ccnr/velocity/   插件与纯逻辑（准入、缓存、会话、队列、gRPC 客户端）
-src/main/proto/control/v1/         control.v1 契约副本（从 CCNR-Data 同步）
-src/main/resources/                默认 config.properties
-src/test/java/                     JUnit 5 单测
-docs/                              设计与运维文档
-docs/adr/                          架构决策记录
-scripts/                           check.sh / sync-proto.sh
-```
+因此换判定属性只需改 `access-attribute` 与 `access-values`，不必改代码。
+
+### 关于 UUID 改写
+
+Velocity 没有公开的 `setGameProfile` API，插件在运行时定位持有 `GameProfile` 的字段，
+用公开的 `GameProfile.withId()` 替换。不同 Velocity 版本字段布局可能变化，改写失败时会告警
+但不阻断登录（如需严格失败可后续加开关）。改写会影响按旧 UUID 索引的皮肤/存档/权限，
+请确认后再开启。
 
 ## 文档
 
@@ -97,11 +104,14 @@ scripts/                           check.sh / sync-proto.sh
 |---|---|
 | [docs/00-总览](docs/00-总览.md) | 定位、边界、失败模式 |
 | [docs/01-工程规范](docs/01-工程规范.md) | 代码、日志、测试、门禁规则 |
-| [docs/02-协议与事件](docs/02-协议与事件.md) | 每个事件的语义与幂等键 |
+| [docs/02-协议与事件](docs/02-协议与事件.md) | Casdoor 端点与属性来源 |
 | [docs/03-部署与运维](docs/03-部署与运维.md) | 安装、排障、日志 |
-| [docs/04-发布](docs/04-发布.md) | 打 tag、CI 产物、版本约定 |
-| [docs/adr](docs/adr/README.md) | 关键取舍 |
+| [docs/adr](docs/adr/README.md) | 架构决策记录 |
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+本插件代码为 MIT，见 [LICENSE](LICENSE)。
+
+**内置的 LimboAPI 1.2.0 采用 AGPL-3.0**。打包后的插件 jar 同时包含本插件与 LimboAPI，
+对外分发时需遵守 AGPL-3.0 的源码提供义务；LimboAPI 源码见
+<https://github.com/Elytrium/LimboAPI>，内置 jar 原始文件见 `libs/limboapi-1.2.0.jar`。

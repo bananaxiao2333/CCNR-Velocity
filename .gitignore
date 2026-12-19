@@ -2,6 +2,8 @@
 build/
 run/
 *.log
+# 本地测试服（含真实凭据、jar、世界数据），不要提交
+test-server/
 .idea/
 *.iml
 .DS_Store

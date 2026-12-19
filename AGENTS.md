@@ -5,16 +5,15 @@
 ## 命令
 
 ```bash
-./scripts/check.sh                 # 提交前必须全绿
-./gradlew test                     # 快速迭代
-./scripts/sync-proto.sh            # CCNR-Data 改了 control.proto 之后
+./scripts/check.sh          # 提交前必须全绿
+./gradlew test              # 快速迭代
 ```
 
-需要 **JDK 17+**（JRE 不行），Gradle 用仓库内 wrapper，不要另装。
+需要 **JDK 17–25**（JRE 不行；推荐 21），Gradle 用仓库内 wrapper，不要另装。
 
 ## 提交前必须过
 
-`scripts/check.sh`：spotlessCheck、`-Werror` 编译、JUnit、shadowJar、proto 一致性。
+`scripts/check.sh`：spotlessCheck、`-Xlint:all -Werror` 编译、JUnit、shadowJar。
 CI 跑同一份脚本。
 
 ## 禁止
@@ -23,21 +22,20 @@ CI 跑同一份脚本。
 |---|---|
 | 占位代码 / 假实现 | 不写空方法、不返回假数据、不留"以后再实现" |
 | 未使用的字段 / 配置项 | 配置项必须有读取点与文档 |
-| 阻塞游戏线程 | 所有网络调用必须带 deadline；禁无限等待、禁重试风暴 |
-| 无界队列 | 遥测队列必须有容量上限，满了丢新事件并告警 |
-| `System.out` / `printStackTrace` | 一律走 SLF4J |
-| 手改生成的 gRPC 桩 | 生成物在 build 目录，不提交 |
-| 直接改 `control.proto` 副本 | 先在 CCNR-Data 改，再 `scripts/sync-proto.sh` |
+| 阻塞游戏线程 | 所有 HTTP 调用必须带 deadline；禁无限等待、禁重试风暴 |
+| 打印 token | token / device_code 绝不写进日志，只留内存 |
+| 无界缓存 | 用户缓存必须有 TTL 上限 |
 
 ## 改动时
 
-- **新增 RPC 调用**：先看 CCNR-Data 的 `docs/02` 与 `control.proto`；同步契约后再写客户端。
-- **新增事件**：同时更新 `ReportEvent.ReportKind`、proto 映射、`docs/02` 的事件表与单测。
+- **改放行规则**：`access-attribute` / `access-values` 是配置驱动，优先改配置而非写死字段；
+  新增属性来源在 `CasdoorClient.parseUser` 收集，`AccessPolicy` 保持纯逻辑。
 - **改配置**：`PluginConfig` 增加校验与范围、`config.properties` 增加注释、README 配置表同步。
-- **日志**：连接/转服/结束用 INFO，准入通过用 DEBUG；拒绝与故障用 INFO/WARN；**绝不打印 token**。
-- **测试**：只允许在 `ControlGateway` 这一层用假实现；配置、缓存、会话、队列逻辑走真实代码。
+- **日志**：登录通过/拒绝/故障用 INFO/WARN；**绝不打印 token**。
+- **测试**：放行判定、配置解析、用户属性解析走真实逻辑，用纯数据构造，不连真实 Casdoor。
 
-## 与 CCNR-Data 的关系
+## 架构
 
-本仓库是 Velocity 侧客户端，**不实现业务规则**：封禁、白名单、角色 ACL、身份绑定全在 CCNR-Data。
-这里只做三件事：问一次、缓存一会儿、把发生的事报回去。
+本仓库是 **Casdoor 直连插件**：通过 OIDC device flow + REST `/api/get-user` 完成认证与
+放行，按 `access-attribute` 属性判定，认证后把游戏内 UUID 改成 Casdoor UUID。
+不依赖 gRPC、protobuf 或 CCNR-Data。维护期通过状态文件与第三方维护插件联动。

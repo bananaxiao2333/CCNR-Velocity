@@ -35,7 +35,7 @@ class MessagesTest {
     Properties properties = new Properties();
     properties.setProperty("message.login.title", "   ");
     Messages messages = Messages.load(properties);
-    assertEquals("━━━━━━━━ CCNR 通行证 ━━━━━━━━", messages.text(Messages.LOGIN_TITLE));
+    assertEquals("━━━━━━━━ CCNR Pass ━━━━━━━━", messages.text(Messages.LOGIN_TITLE));
   }
 
   @Test

@@ -29,6 +29,7 @@ public final class Messages {
   static final String ERROR_LOBBY_UNAVAILABLE = "error.lobby-unavailable";
   static final String ERROR_ACCESS_DENIED = "error.access-denied";
   static final String ERROR_LOGIN_FAILED = "error.login-failed";
+  static final String ERROR_MAINTENANCE = "error.maintenance";
 
   private static final String PREFIX = "message.";
 
@@ -68,7 +69,7 @@ public final class Messages {
 
   private static Map<String, String> defaults() {
     Map<String, String> defaults = new LinkedHashMap<>();
-    defaults.put(LOGIN_TITLE, "━━━━━━━━ CCNR 通行证 ━━━━━━━━");
+    defaults.put(LOGIN_TITLE, "━━━━━━━━ CCNR Pass ━━━━━━━━");
     defaults.put(LOGIN_HEADING, "请完成验证以确认登录");
     defaults.put(LOGIN_BUTTON, "[ 点击登录 ]");
     defaults.put(LOGIN_OR_COMMAND, "或者向 CCNR 行政服务发送下面的命令");
@@ -82,7 +83,8 @@ public final class Messages {
     defaults.put(ERROR_PASS_UNAVAILABLE, "CCNR Pass 暂时不可用，请稍后再试");
     defaults.put(ERROR_LOBBY_UNAVAILABLE, "游戏服暂不可用，请联系管理员");
     defaults.put(ERROR_ACCESS_DENIED, "你无法进入服务器");
-    defaults.put(ERROR_LOGIN_FAILED, "CCNR Pass 登录失败或已过期");
+    defaults.put(ERROR_LOGIN_FAILED, "登录失败或已过期，请重试");
+    defaults.put(ERROR_MAINTENANCE, "服务器维护中，仅开发人员可进入");
     return Map.copyOf(defaults);
   }
 }

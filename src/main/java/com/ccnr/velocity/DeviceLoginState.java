@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 package com.ccnr.velocity;
 
-/** 设备码登录状态；APPROVED 之后仍需走一次 AuthorizePlayer 才能进游戏服。 */
-public record DeviceLoginState(State state, String casdoorUserId, String message) {
+/** 一次设备码轮询的结果。APPROVED 时带已解析的 Casdoor 用户。 */
+public record DeviceLoginState(State state, CasdoorUser user, String message) {
 
   public enum State {
     PENDING,
@@ -11,5 +11,17 @@ public record DeviceLoginState(State state, String casdoorUserId, String message
     DENIED,
     EXPIRED,
     UNKNOWN
+  }
+
+  public static DeviceLoginState pending() {
+    return new DeviceLoginState(State.PENDING, null, "");
+  }
+
+  public static DeviceLoginState approved(CasdoorUser user) {
+    return new DeviceLoginState(State.APPROVED, user, "");
+  }
+
+  public static DeviceLoginState failed(State state, String message) {
+    return new DeviceLoginState(state, null, message);
   }
 }
